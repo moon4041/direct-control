@@ -109,7 +109,7 @@ function renderChatList() {
   if (!chatsCache.length) {
     const empty = document.createElement("div");
     empty.className = "chat-list-empty";
-    empty.textContent = "Пока нет чатов — начни новый!";
+    empty.textContent = t("no_chats");
     chatListEl.appendChild(empty);
     return;
   }
@@ -120,13 +120,13 @@ function renderChatList() {
 
     const title = document.createElement("span");
     title.className = "chat-title";
-    title.textContent = (c.title || "").trim() || "Новый чат";
+    title.textContent = (c.title || "").trim() || t("new_chat_title");
     item.appendChild(title);
 
     const del = document.createElement("button");
     del.type = "button";
     del.className = "chat-del";
-    del.title = "Удалить чат";
+    del.title = t("delete_chat");
     del.textContent = "🗑";
     del.addEventListener("click", async (ev) => {
       ev.stopPropagation();
@@ -203,7 +203,7 @@ async function loadModels() {
   if (!models.length) {
     const opt = document.createElement("option");
     opt.value = "";
-    opt.textContent = "модель не найдена";
+    opt.textContent = t("no_models");
     modelSelect.appendChild(opt);
     modelSelect.disabled = true;
     return;
@@ -283,15 +283,15 @@ function addCopyBtn(div) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "copy-btn";
-  btn.textContent = "📋 Копировать";
+  btn.textContent = t("copy");
   btn.addEventListener("click", async () => {
     try {
       await copyTextToClipboard(textEl.textContent);
-      btn.textContent = "✓ Скопировано";
+      btn.textContent = t("copied");
     } catch (e) {
-      btn.textContent = "✗ Не вышло";
+      btn.textContent = t("copy_fail");
     }
-    setTimeout(() => { btn.textContent = "📋 Копировать"; }, 1500);
+    setTimeout(() => { btn.textContent = t("copy"); }, 1500);
   });
   bubble.appendChild(btn);
 }
@@ -299,8 +299,8 @@ function addCopyBtn(div) {
 // Экспорт текущего чата в файл .md: собирает всё, что показано на экране
 $("export-btn").addEventListener("click", () => {
   const parts = [
-    "# Экспорт чата — Мой ИИ-чат",
-    `Дата: ${new Date().toLocaleString("ru-RU")}`,
+    t("export_header"),
+    `${t("export_date")} ${new Date().toLocaleString(UI_LANG === "ru" ? "ru-RU" : "en-US")}`,
     "",
   ];
   for (const m of messagesEl.children) {
@@ -309,23 +309,23 @@ $("export-btn").addEventListener("click", () => {
     if (!bubble) continue;
     let txt;
     if (role === "ai") {
-      const t = bubble.querySelector(".ai-text");
-      txt = t ? t.textContent.trim() : "";
+      const aiEl = bubble.querySelector(".ai-text");
+      txt = aiEl ? aiEl.textContent.trim() : "";
     } else {
       txt = bubble.textContent.trim();
     }
     if (!txt) continue;
     let label;
-    if (role === "user") label = "👤 Ты";
-    else if (role === "ai") label = "🤖 ИИ";
-    else if (role === "error") label = "⚠️ Ошибка";
-    else label = "ℹ️ Система";
+    if (role === "user") label = t("role_you");
+    else if (role === "ai") label = t("role_ai");
+    else if (role === "error") label = t("role_error");
+    else label = t("role_system");
     parts.push(`## ${label}`);
     parts.push(txt);
     parts.push("");
   }
   if (parts.length <= 3) {
-    addMsg("system", "Пока нечего экспортировать — чат пуст.");
+    addMsg("system", t("nothing_export"));
     return;
   }
   const blob = new Blob([parts.join("\n")], { type: "text/markdown;charset=utf-8" });
@@ -344,16 +344,16 @@ $("export-btn").addEventListener("click", () => {
 $("stop-btn").addEventListener("click", async () => {
   const r = await api("/api/stop", { method: "POST" });
   if (!r.ok) {
-    addMsg("error", (r.data && r.data.detail) || "Не удалось остановить процессы");
+    addMsg("error", trServer((r.data && r.data.detail) || "") || t("stop_failed"));
     return;
   }
   const d = r.data || {};
   if (d.stopped_generation) {
-    addMsg("system", "⏹ Остановлено: генерация ответа прервана.");
+    addMsg("system", t("stopped_gen"));
   } else if (d.killed_commands) {
-    addMsg("system", `⏹ Остановлено команд PowerShell: ${d.killed_commands}`);
+    addMsg("system", t("stopped_ps").replace("{n}", d.killed_commands));
   } else {
-    addMsg("system", d.message || "Сейчас ничего не выполняется.");
+    addMsg("system", d.message ? trServer(d.message) : t("nothing_running"));
   }
 });
 
@@ -374,10 +374,10 @@ function statRow(key, val) {
 }
 
 function statSectionTitle(text) {
-  const t = document.createElement("div");
-  t.className = "stat-section-title";
-  t.textContent = text;
-  return t;
+  const el = document.createElement("div");
+  el.className = "stat-section-title";
+  el.textContent = text;
+  return el;
 }
 
 function statListItem(text) {
@@ -392,22 +392,22 @@ $("stats-btn").addEventListener("click", async () => {
   const body = $("stats-body");
   body.innerHTML = "";
   if (!r.ok || !r.data) {
-    body.appendChild(statListItem((r.data && r.data.detail) || "Статистика недоступна"));
+    body.appendChild(statListItem(trServer((r.data && r.data.detail) || "") || t("stats_unavailable")));
   } else {
     const d = r.data;
-    body.appendChild(statRow("Всего сообщений", String(d.messages_total != null ? d.messages_total : 0)));
-    body.appendChild(statRow("Ответов ИИ", String(d.answers_total != null ? d.answers_total : 0)));
-    body.appendChild(statRow("Средняя скорость", d.avg_tps != null ? d.avg_tps + " ток/с" : "—"));
-    body.appendChild(statRow("Среднее время ответа", d.avg_latency_ms != null ? (d.avg_latency_ms / 1000).toFixed(1) + " с" : "—"));
-    body.appendChild(statRow("Потрачено токенов (ответы)", String(d.tokens_out_total != null ? d.tokens_out_total : 0)));
+    body.appendChild(statRow(t("total_messages"), String(d.messages_total != null ? d.messages_total : 0)));
+    body.appendChild(statRow(t("ai_answers"), String(d.answers_total != null ? d.answers_total : 0)));
+    body.appendChild(statRow(t("avg_speed"), d.avg_tps != null ? d.avg_tps + " " + t("tok_s") : "—"));
+    body.appendChild(statRow(t("avg_time"), d.avg_latency_ms != null ? (d.avg_latency_ms / 1000).toFixed(1) + " " + t("s_unit") : "—"));
+    body.appendChild(statRow(t("tokens_spent"), String(d.tokens_out_total != null ? d.tokens_out_total : 0)));
     if (d.top_queries && d.top_queries.length) {
-      body.appendChild(statSectionTitle("Частые запросы"));
+      body.appendChild(statSectionTitle(t("top_queries")));
       for (const q of d.top_queries) body.appendChild(statListItem(`• ${q.text} (${q.count})`));
     }
     if (d.users && d.users.length) {
-      body.appendChild(statSectionTitle("Посетители"));
+      body.appendChild(statSectionTitle(t("visitors")));
       for (const u of d.users) {
-        body.appendChild(statListItem(`• ${u.name || "Гость"}`));
+        body.appendChild(statListItem(`• ${u.name || t("guest")}`));
       }
     }
   }
@@ -422,6 +422,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     $("stats-modal").classList.add("hidden");
     $("account-modal").classList.add("hidden");
+    const sm = $("settings-modal");
+    if (sm) sm.classList.add("hidden");
   }
 });
 
@@ -429,7 +431,7 @@ document.addEventListener("keydown", (e) => {
 
 function renderAccount() {
   const acc = getAccount();
-  $("account-btn").textContent = acc ? "👤 " + acc.name : "🔑 Войти / аккаунт";
+  $("account-btn").textContent = acc ? t("user_badge").replace("{name}", acc.name) : t("sign_in");
 }
 
 function accShowError(msg) {
@@ -450,8 +452,8 @@ async function accSubmit(isLogin) {
   const name = $("acc-name").value.trim();
   const password = $("acc-pass").value;
   accShowError("");
-  if (name.length < 2 || name.length > 32) return accShowError("Имя должно быть от 2 до 32 символов");
-  if (password.length < 4 || password.length > 128) return accShowError("Пароль должен быть от 4 до 128 символов");
+  if (name.length < 2 || name.length > 32) return accShowError(t("name_len_err"));
+  if (password.length < 4 || password.length > 128) return accShowError(t("pass_len_err"));
   const btn = isLogin ? $("acc-login") : $("acc-register");
   btn.disabled = true;
   try {
@@ -467,9 +469,9 @@ async function accSubmit(isLogin) {
       location.reload();
       return;
     }
-    accShowError((r.data && r.data.detail) || "Не получилось, попробуйте ещё раз");
+    accShowError(trServer((r.data && r.data.detail) || "") || t("login_failed"));
   } catch (e) {
-    accShowError("Не удалось связаться с сервером");
+    accShowError(t("server_unreachable"));
   }
   btn.disabled = false;
 }
@@ -530,7 +532,7 @@ function handleEvent(event, payload) {
     aiDiv.querySelector(".bubble").appendChild(line);
     scrollDown();
   } else if (event === "tool_result") {
-    const failed = typeof payload.result === "string" && payload.result.startsWith("ОШИБКА");
+    const failed = typeof payload.result === "string" && (payload.result.startsWith("ОШИБКА") || payload.result.startsWith("ERROR"));
     const prev = aiDiv.querySelector(".tool-line:last-of-type");
     if (prev && prev.classList.contains("pending")) {
       prev.classList.remove("pending");
@@ -545,7 +547,7 @@ function handleEvent(event, payload) {
       const img = document.createElement("img");
       img.className = "screenshot";
       img.src = payload.image;
-      img.alt = "Скриншот экрана";
+      img.alt = t("screenshot_alt");
       aiDiv.querySelector(".bubble").appendChild(img);
     }
     scrollDown();
@@ -553,9 +555,9 @@ function handleEvent(event, payload) {
     stopTyping();
     if (!aiText.textContent) {
       aiDiv.remove();
-      addMsg("error", payload.detail || "Ошибка");
+      addMsg("error", trServer(payload.detail || "") || t("error"));
     } else {
-      addMsg("error", payload.detail || "");
+      addMsg("error", trServer(payload.detail || "") || payload.detail || "");
     }
   } else if (event === "done") {
     // показываем, какой моделью ответили
@@ -584,7 +586,7 @@ function updateLiveTps(chars) {
   }
   const sec = (Date.now() - streamStart) / 1000;
   const tps = sec > 0.5 ? Math.round((chars / 4) / sec) : 0;
-  liveTpsEl.textContent = tps > 0 ? `⚡ ~${tps} ток/с…` : "";
+  liveTpsEl.textContent = tps > 0 ? `⚡ ~${tps} ${t("tok_s")}…` : "";
   scrollDown();
 }
 
@@ -592,9 +594,9 @@ function finishAiMeta(payload) {
   if (!aiDiv) return;
   if (liveTpsEl) { liveTpsEl.remove(); liveTpsEl = null; }
   const parts = [];
-  if (payload.tokens_out) parts.push(`🔢 ${payload.tokens_out} токенов`);
-  if (payload.tps) parts.push(`${payload.tps} ток/с`);
-  if (payload.elapsed_ms) parts.push(`${(payload.elapsed_ms / 1000).toFixed(1)} с`);
+  if (payload.tokens_out) parts.push(`🔢 ${payload.tokens_out} ${t("tokens")}`);
+  if (payload.tps) parts.push(`${payload.tps} ${t("tok_s")}`);
+  if (payload.elapsed_ms) parts.push(`${(payload.elapsed_ms / 1000).toFixed(1)} ${t("s_unit")}`);
   if (!parts.length) return;
   const meta = document.createElement("div");
   meta.className = "msg-meta";
@@ -665,7 +667,7 @@ async function recover(gen) {
     if (res.status === 404) {
       // задачи нет (например, сервер перезапускали) — ответ потерян
       if (aiDiv) { stopTyping(); aiDiv.remove(); aiDiv = null; }
-      addMsg("error", "Связь с сервером потеряна и ответ не восстановился. Попробуй ещё раз.");
+      addMsg("error", t("lost_connection"));
       return;
     }
     if (!res.ok || !res.body) continue;
@@ -724,20 +726,23 @@ chatForm.addEventListener("submit", async (e) => {
     const res = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: text,
-        device_id: DEVICE_ID,
-        chat_id: currentChatId,
-        model: modelSelect.value || "",
-      }),
+      body: JSON.stringify(Object.assign(
+        {
+          message: text,
+          device_id: DEVICE_ID,
+          chat_id: currentChatId,
+          model: modelSelect.value || "",
+        },
+        settingsPayload()
+      )),
       signal: activeController.signal,
     });
 
     if (!res.ok || !res.body) {
-      let detail = "Ошибка сервера";
-      try { detail = (await res.json()).detail || detail; } catch (err) {}
+      let detail = "";
+      try { detail = (await res.json()).detail || ""; } catch (err) {}
       aiDiv.remove(); aiDiv = null;
-      addMsg("error", detail);
+      addMsg("error", trServer(detail) || detail || t("server_error"));
       return;
     }
 
@@ -779,9 +784,99 @@ document.addEventListener("visibilitychange", () => {
   recover(gen);
 });
 
+// ---------- настройки ----------
+
+const SETTINGS_DEFAULTS = { lang: "en", temperature: 0.7, max_tokens: 0, system_prompt: "" };
+let SETTINGS = Object.assign({}, SETTINGS_DEFAULTS);
+
+function clampNum(v, min, max, def, asInt) {
+  let n = Number(v);
+  if (!isFinite(n)) n = def;
+  n = Math.min(max, Math.max(min, n));
+  if (asInt) n = Math.round(n);
+  return n;
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem("settings");
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    SETTINGS = {
+      lang: s.lang === "ru" ? "ru" : "en",
+      temperature: clampNum(s.temperature, 0, 2, SETTINGS_DEFAULTS.temperature),
+      max_tokens: clampNum(s.max_tokens, 0, 32768, SETTINGS_DEFAULTS.max_tokens, true),
+      system_prompt: typeof s.system_prompt === "string" ? s.system_prompt.slice(0, 4000) : "",
+    };
+  } catch (e) {
+    SETTINGS = Object.assign({}, SETTINGS_DEFAULTS);
+  }
+}
+
+function settingsPayload() {
+  return {
+    lang: SETTINGS.lang,
+    temperature: SETTINGS.temperature,
+    max_tokens: SETTINGS.max_tokens,
+    system_prompt: SETTINGS.system_prompt,
+  };
+}
+
+function applyUiLangChange() {
+  renderChatList();
+  renderAccount();
+}
+
+$("settings-btn").addEventListener("click", () => {
+  $("set-uilang").value = UI_LANG;
+  $("set-lang").value = SETTINGS.lang;
+  $("set-temp").value = SETTINGS.temperature;
+  $("set-maxtok").value = SETTINGS.max_tokens;
+  $("set-sysprompt").value = SETTINGS.system_prompt;
+  $("set-status").classList.add("hidden");
+  $("settings-modal").classList.remove("hidden");
+});
+
+$("settings-close").addEventListener("click", () => $("settings-modal").classList.add("hidden"));
+$("settings-modal").addEventListener("click", (e) => {
+  if (e.target === $("settings-modal")) $("settings-modal").classList.add("hidden");
+});
+
+// язык интерфейса меняется мгновенно, ещё до нажатия «Сохранить»
+$("set-uilang").addEventListener("change", () => {
+  setUiLang($("set-uilang").value);
+  applyUiLangChange();
+});
+
+$("set-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  SETTINGS.lang = $("set-lang").value === "ru" ? "ru" : "en";
+  SETTINGS.temperature = clampNum($("set-temp").value, 0, 2, SETTINGS_DEFAULTS.temperature);
+  SETTINGS.max_tokens = clampNum($("set-maxtok").value, 0, 32768, SETTINGS_DEFAULTS.max_tokens, true);
+  SETTINGS.system_prompt = $("set-sysprompt").value.slice(0, 4000);
+  try { localStorage.setItem("settings", JSON.stringify(SETTINGS)); } catch (err) { /* noop */ }
+  // если язык интерфейса меняли без события change (например после Reset)
+  const ul = $("set-uilang").value === "ru" ? "ru" : "en";
+  if (ul !== UI_LANG) { setUiLang(ul); applyUiLangChange(); }
+  const st = $("set-status");
+  st.textContent = "✅ " + t("settings_saved");
+  st.classList.remove("hidden");
+  setTimeout(() => st.classList.add("hidden"), 2000);
+});
+
+$("set-reset").addEventListener("click", () => {
+  $("set-uilang").value = "en";
+  $("set-lang").value = "en";
+  $("set-temp").value = String(SETTINGS_DEFAULTS.temperature);
+  $("set-maxtok").value = String(SETTINGS_DEFAULTS.max_tokens);
+  $("set-sysprompt").value = "";
+});
+
 // ---------- старт ----------
 
 (async function init() {
+  loadSettings();
+  applyI18n();
   renderAccount();
   loadModels();
   await loadChats();

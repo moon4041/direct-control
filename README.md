@@ -12,7 +12,8 @@ Everything runs locally — no cloud, no API keys. The only network traffic is b
 - 🖥️ **Computer control** — the AI can run PowerShell commands, take screenshots, open/close apps, create Word/PowerPoint/Excel files and images, and read/write files
 - ⏹ **Stop button** — kill a stuck generation or running commands from the UI
 - 📊 **Stats** — messages, average speed, latency, token totals, most frequent queries, visitors
-- 🌍 **Geo info** — country/city estimated from the visitor's IP
+- ⚙️ **Settings panel** — interface language (English / Русский), the AI's reply language (English by default), temperature, max tokens, and a custom system prompt
+- 🌍 **Geo info (optional, off by default)** — the site never sends your IP anywhere unless you enable it in `app/geo.py` (`ENABLED = True`)
 - 👤 **Memory** — if you share personal details with the AI, it saves them and remembers you
 - 📱 **Mobile-friendly** dark responsive UI; the chat survives tab sleep and connection drops (stream recovery)
 - 🔑 **Accounts** — sign in with a name and password from any device; your chats and the AI's memory follow you, and local guest chats are merged into the account on first login
@@ -24,6 +25,10 @@ Everything runs locally — no cloud, no API keys. The only network traffic is b
 Desktop:
 
 ![Desktop chat](screenshots/desktop-chat.png)
+
+Settings:
+
+![Settings panel](screenshots/settings.png)
 
 Mobile:
 
@@ -51,6 +56,8 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8010
 ```
 
 Open <http://localhost:8010> — no login, no password. Anyone who can reach the port can chat.
+
+The interface starts in English and the AI replies in English by default. Both can be changed in the settings panel (🎛️ in the header) — including switching the whole UI to Russian.
 
 To make it start automatically at boot, create a shortcut to `python -m uvicorn app.main:app --host 0.0.0.0 --port 8010` in `shell:startup`, or run it as a scheduled task.
 
@@ -104,6 +111,20 @@ http://100.74.216.43:8010
 This works even if your phone is **not** on the same WiFi — traffic goes over the internet through the encrypted Tailscale tunnel.
 
 ![Desktop chat](screenshots/desktop-chat.png)
+
+## Settings
+
+Click 🎛️ in the header to open the settings panel:
+
+| Setting | What it does | Default |
+|---|---|---|
+| Interface language | UI language: English or Русский | English |
+| AI response language | The language the AI answers in | English |
+| Temperature | Creativity of the answers (0–2) | 0.7 |
+| Max tokens | Cap on the answer length (0 = no cap) | 0 |
+| Custom system prompt | Replaces the built-in assistant instructions | built-in |
+
+Settings are stored in your browser (localStorage) and apply to every message you send. There is no server-side config required for any of them.
 
 ## Security notes
 

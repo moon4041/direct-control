@@ -1,18 +1,19 @@
-"""Инструменты управления компьютером для ИИ-чата.
+"""Computer-control tools for the AI chat.
 
-Модель не умеет вызывать функции напрямую (у LM Studio-модели может не быть
-tool-шаблонов), поэтому договорённость простая: модель пишет в ответе строки вида
+The model cannot call functions directly (LM Studio models may lack
+tool-templates), so the agreement is simple: the model writes lines like
 
     <tool>{"tool": "open_app", "args": {"name": "notepad"}}</tool>
 
-а сервер (main.py) вылавливает их, выполняет и возвращает результаты модели.
+and the server (main.py) catches them, executes them, and returns the
+results back to the model.
 
-Безопасность:
-- файловые инструменты не выходят за пределы домашней папки пользователя;
-- run_command блокирует самые опасные паттерны (форматирование диска, удаление
-  корня диска и т.п.), но всё остальное разрешено;
-- у каждого инструмента есть лимиты на ввод/вывод;
-- код инструмента не принимает URL-адреса наружу, кроме download_file/open_url.
+Safety:
+- file tools never leave the user's home folder;
+- run_command blocks the most dangerous patterns (disk formatting,
+  deleting a drive root, etc.), everything else is allowed;
+- every tool has input/output limits;
+- tool code does not accept external URLs except download_file/open_url.
 """
 
 from __future__ import annotations
@@ -30,20 +31,20 @@ from urllib.parse import urlparse
 HOME = Path.home()
 SCREENSHOT_DIR = Path(__file__).resolve().parent / "static" / "screens"
 
-MAX_FILE_READ_BYTES = 2 * 1024 * 1024      # читаем не больше 2 МБ
-MAX_CHARS_OUT = 8000                        # сколько текста отдаём модели
-MAX_CONTENT_IN = 1024 * 1024                # записываем не больше 1 МБ
-DOWNLOAD_TIMEOUT = 300                      # секунд на скачивание
-MAX_DOWNLOAD_BYTES = 500 * 1024 * 1024      # 500 МБ потолок
-COMMAND_TIMEOUT = 60                        # секунд на команду
+MAX_FILE_READ_BYTES = 2 * 1024 * 1024      # read no more than 2 MB
+MAX_CHARS_OUT = 8000                        # how much text we return to the model
+MAX_CONTENT_IN = 1024 * 1024                # write no more than 1 MB
+DOWNLOAD_TIMEOUT = 300                      # seconds per download
+MAX_DOWNLOAD_BYTES = 500 * 1024 * 1024      # 500 MB cap
+COMMAND_TIMEOUT = 60                        # seconds per command
 
 
-# ---------------------------------------------------------------- утилиты
+# ---------------------------------------------------------------- utilities
 
 def _resolve_under_home(raw: str) -> Path:
-    """Путь -> абсолютный Path внутри домашней папки. Иначе — ошибка."""
+    """Path -> absolute Path inside the home folder. Otherwise -> error."""
     if not raw or not isinstance(raw, str):
-        raise ValueError("нужен путь к файлу или папке")
+        raise ValueError("need a path to a file or folder")
     p = Path(raw.strip()).expanduser()
     if not p.is_absolute():
         p = HOME / p
@@ -52,20 +53,20 @@ def _resolve_under_home(raw: str) -> Path:
     try:
         p.relative_to(home)
     except ValueError:
-        raise ValueError(f"путь вне домашней папки: {p}")
+        raise ValueError(f"path is outside the home folder: {p}")
     return p
 
 
 def _clip(text: str, limit: int = MAX_CHARS_OUT) -> str:
     text = text.strip()
     if len(text) > limit:
-        return text[:limit] + f"\n… (обрезано, всего {len(text)} символов)"
+        return text[:limit] + f"\n... (truncated, {len(text)} characters total)"
     return text
 
 
-# ---------------------------------------------------------------- приложения
+# ---------------------------------------------------------------- apps
 
-# Псевдонимы (включая русские) -> то, что можно запустить / имя процесса.
+# Aliases (including Russian ones) -> something launchable / process name.
 APP_ALIASES = {
     "notepad": "notepad.exe", "блокнот": "notepad.exe",
     "calculator": "calc.exe", "калькулятор": "calc.exe",
@@ -87,7 +88,7 @@ APP_ALIASES = {
     "settings": "ms-settings:", "параметры": "ms-settings:",
 }
 
-# Процессы, которые трогать нельзя (иначе система ляжет).
+# Processes that must not be touched (otherwise the system falls over).
 PROTECTED_PROCESSES = {
     "system", "idle", "registry", "csrss", "smss", "wininit", "winlogon",
     "services", "lsass", "dwm", "fontdrvhost", "searchhost", "searchindexer",
@@ -99,56 +100,56 @@ PROTECTED_PROCESSES = {
 def _resolve_app(name: str) -> str:
     key = re.sub(r"\s+", " ", str(name).strip().lower())
     if not key:
-        raise ValueError("укажи название приложения")
+        raise ValueError("specify an app name")
     if key in APP_ALIASES:
         return APP_ALIASES[key]
-    # чистим .exe и пробруем найти в PATH
+    # strip .exe and try to find it in PATH
     candidate = key if key.endswith(".exe") else key + ".exe"
     if shutil.which(candidate) or shutil.which(key):
         return candidate
-    raise ValueError(f"не нашёл приложение «{name}». Попробуй другое название.")
+    raise ValueError(f"app '{name}' not found. Try a different name.")
 
 
 def _run_detached(target: str) -> None:
-    """Запускает программу, не дожидаясь завершения."""
+    """Launch a program without waiting for it to finish."""
     if target.startswith("ms-settings:"):
         subprocess.Popen(["cmd.exe", "/c", "start", "", target])
         return
     try:
         subprocess.Popen([target])
     except OSError:
-        # не нашлось напрямую — пробуем через cmd start (учтёт PATH/регистрацию)
+        # not found directly - try via cmd start (honors PATH/registrations)
         proc = subprocess.Popen(["cmd.exe", "/c", "start", "", "", target])
         time.sleep(0.5)
         if proc.poll() not in (None, 0):
-            raise ValueError(f"не удалось запустить «{target}»")
+            raise ValueError(f"failed to launch '{target}'")
 
 
 def tool_open_app(name: str) -> str:
     target = _resolve_app(name)
     _run_detached(target)
-    return f"ok: приложение «{name}» ({target}) запускается"
+    return f"ok: launching app '{name}' ({target})"
 
 
 def tool_close_app(name: str) -> str:
     key = re.sub(r"\s+", " ", str(name).strip().lower())
     if not key:
-        raise ValueError("укажи название приложения")
+        raise ValueError("specify an app name")
     proc_name = APP_ALIASES.get(key, key)
     proc_name = proc_name.removesuffix(".exe")
     if proc_name.lower() in PROTECTED_PROCESSES:
-        raise ValueError(f"«{proc_name}» — системный процесс, его не трогаем")
+        raise ValueError(f"'{proc_name}' is a system process, leaving it alone")
     if not re.fullmatch(r"[\w .()-]+", proc_name):
-        raise ValueError("странное имя процесса")
+        raise ValueError("strange process name")
     ps = (
         f"$p = Get-Process -Name '{proc_name}' -ErrorAction SilentlyContinue; "
         f"if ($p) {{ $p | Stop-Process -Force -ErrorAction SilentlyContinue; "
-        f"'ok: закрыто процессов: ' + ($p | Measure-Object).Count }} "
+        f"'ok: closed processes: ' + ($p | Measure-Object).Count }} "
         f"else {{ 'not_found' }}"
     )
     out = _powershell(ps)
     if out == "not_found":
-        raise ValueError(f"процесс «{proc_name}» не запущен")
+        raise ValueError(f"process '{proc_name}' is not running")
     return f"ok: {out}"
 
 
@@ -156,12 +157,12 @@ def tool_open_url(url: str) -> str:
     url = str(url).strip()
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise ValueError("нужен полный http/https-адрес")
-    os.startfile(url)  # noqa: S606 — откроется браузером по умолчанию
-    return f"ok: открываю {url}"
+        raise ValueError("need a full http/https address")
+    os.startfile(url)  # noqa: S606 — opens in the default browser
+    return f"ok: opening {url}"
 
 
-# ---------------------------------------------------------------- скриншоты
+# ---------------------------------------------------------------- screenshots
 
 def tool_screenshot(**_: object) -> str:
     from PIL import ImageGrab
@@ -172,36 +173,36 @@ def tool_screenshot(**_: object) -> str:
     img = ImageGrab.grab(all_screens=True)
     img.save(path, "PNG")
     url = f"/static/screens/{fname}"
-    return f"ok: скриншот сохранён. Для пользователя: {url} (файл: {path})"
+    return f"ok: screenshot saved. For the user: {url} (file: {path})"
 
 
-# ---------------------------------------------------------------- файлы
+# ---------------------------------------------------------------- files
 
 def tool_list_files(path: str = ".") -> str:
     p = _resolve_under_home(path or ".")
     if not p.exists():
-        raise ValueError(f"папка не найдена: {p}")
+        raise ValueError(f"folder not found: {p}")
     if not p.is_dir():
-        raise ValueError("это не папка")
+        raise ValueError("this is not a folder")
     lines: list[str] = []
     entries = sorted(p.iterdir(), key=lambda e: (e.is_file(), e.name.lower()))
     for e in entries[:200]:
         try:
-            size = f"{e.stat().st_size // 1024} КБ" if e.is_file() else ""
+            size = f"{e.stat().st_size // 1024} KB" if e.is_file() else ""
         except OSError:
             size = ""
-        lines.append(("[Папка] " if e.is_dir() else "[Файл] ") + e.name + (f" ({size})" if size else ""))
+        lines.append(("[Folder] " if e.is_dir() else "[File] ") + e.name + (f" ({size})" if size else ""))
     if len(entries) > 200:
-        lines.append(f"… и ещё {len(entries) - 200}")
-    return "\n".join(lines) if lines else "(папка пуста)"
+        lines.append(f"... and {len(entries) - 200} more")
+    return "\n".join(lines) if lines else "(folder is empty)"
 
 
 def tool_read_file(path: str) -> str:
     p = _resolve_under_home(path)
     if not p.is_file():
-        raise ValueError(f"файл не найден: {p}")
+        raise ValueError(f"file not found: {p}")
     if p.stat().st_size > MAX_FILE_READ_BYTES:
-        raise ValueError("файл больше 2 МБ — слишком большой")
+        raise ValueError("file is larger than 2 MB - too big")
     data = p.read_bytes()
     try:
         text = data.decode("utf-8")
@@ -215,10 +216,10 @@ def tool_write_file(path: str, content: str) -> str:
     if not isinstance(content, str):
         content = str(content)
     if len(content.encode("utf-8")) > MAX_CONTENT_IN:
-        raise ValueError("контент больше 1 МБ")
+        raise ValueError("content is larger than 1 MB")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(content, encoding="utf-8")
-    return f"ok: записано {len(content)} символов в {p}"
+    return f"ok: wrote {len(content)} characters to {p}"
 
 
 def tool_download_file(url: str, filename: str = "") -> str:
@@ -227,7 +228,7 @@ def tool_download_file(url: str, filename: str = "") -> str:
     url = str(url).strip()
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
-        raise ValueError("нужен http/https-адрес")
+        raise ValueError("need an http/https address")
     if not filename:
         filename = os.path.basename(parsed.path) or "downloaded_file"
     filename = re.sub(r'[\\/:*?"<>|]', "_", filename)[:120]
@@ -237,7 +238,7 @@ def tool_download_file(url: str, filename: str = "") -> str:
     with httpx.Client(timeout=DOWNLOAD_TIMEOUT, follow_redirects=True) as client:
         with client.stream("GET", url) as resp:
             if resp.status_code >= 400:
-                raise ValueError(f"сервер ответил {resp.status_code}")
+                raise ValueError(f"server responded {resp.status_code}")
             total = 0
             with open(dest, "wb") as f:
                 for chunk in resp.iter_bytes(65536):
@@ -245,28 +246,28 @@ def tool_download_file(url: str, filename: str = "") -> str:
                     if total > MAX_DOWNLOAD_BYTES:
                         f.close()
                         dest.unlink(missing_ok=True)
-                        raise ValueError("файл больше 500 МБ")
+                        raise ValueError("file is larger than 500 MB")
                     f.write(chunk)
-    return f"ok: скачано {total // 1024} КБ -> {dest}"
+    return f"ok: downloaded {total // 1024} KB -> {dest}"
 
 
-# ---------------------------------------------------------------- документы
+# ---------------------------------------------------------------- documents
 
 def tool_create_document(kind: str, filename: str, title: str = "",
                          items: list | None = None) -> str:
     kind = str(kind).strip().lower()
     if kind not in ("docx", "pptx", "xlsx"):
-        raise ValueError("kind должен быть docx, pptx или xlsx")
+        raise ValueError("kind must be docx, pptx or xlsx")
     if not filename:
         ext = {"docx": "docx", "pptx": "pptx", "xlsx": "xlsx"}[kind]
-        filename = time.strftime(f"Документ_%Y%m%d_%H%M%S.{ext}")
+        filename = time.strftime(f"Document_%Y%m%d_%H%M%S.{ext}")
     filename = re.sub(r'[\\/:*?"<>|]', "_", str(filename))[:150]
     if not filename.lower().endswith("." + kind):
         filename += "." + kind
     items = [str(i) for i in (items or []) if str(i).strip()][:50]
     title = str(title or "").strip()
     dest = _resolve_under_home(filename)
-    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.parent.mkdir(exist_ok=True)
 
     if kind == "docx":
         import docx
@@ -284,14 +285,14 @@ def tool_create_document(kind: str, filename: str, title: str = "",
         from pptx.util import Inches, Pt
         prs = Presentation()
         slide = prs.slides.add_slide(prs.slide_layouts[0])
-        slide.shapes.title.text = title or "Презентация"
+        slide.shapes.title.text = title or "Presentation"
         if slide.placeholders and len(slide.placeholders) > 1:
-            slide.placeholders[1].text = "Сделано через ИИ-чат"
+            slide.placeholders[1].text = "Made with AI chat"
         for item in items:
             s = prs.slides.add_slide(prs.slide_layouts[1])
             s.shapes.title.text = item[:100]
             body = s.placeholders[1].text_frame
-            body.text = "Пункт раскрытия"
+            body.text = "Bullet point"
             for run in body.paragraphs[0].runs:
                 run.font.size = Pt(20)
         prs.save(dest)
@@ -300,7 +301,7 @@ def tool_create_document(kind: str, filename: str, title: str = "",
         import openpyxl
         wb = openpyxl.Workbook()
         ws = wb.active
-        ws.title = (title[:28] or "Лист1")
+        ws.title = (title[:28] or "Sheet1")
         if title:
             ws.append([title])
             ws.append([])
@@ -311,21 +312,21 @@ def tool_create_document(kind: str, filename: str, title: str = "",
                     cell.font = cell.font.copy(bold=(cell.row <= (1 if not title else 3)))
         wb.save(dest)
 
-    return f"ok: создан {kind} -> {dest}"
+    return f"ok: created {kind} -> {dest}"
 
 
-# ---------------------------------------------------------------- команды
+# ---------------------------------------------------------------- commands
 
 _DANGEROUS_PATTERNS = [
-    (re.compile(r"\bformat(-volume|-partition)?\b", re.I), "форматирование диска"),
-    (re.compile(r"remove-item[^|;&\n]*['\"]?[a-z]:\\(?:\*|['\"]?\s*$)", re.I), "удаление корня диска"),
-    (re.compile(r"\bdel(?:ete)?\s+['\"]?[a-z]:\\(?:\s|$)", re.I), "удаление корня диска (del)"),
-    (re.compile(r"\brd\b[^|;&\n]*['\"]?[a-z]:\\(?:\s|$)", re.I), "удаление корня диска (rd)"),
+    (re.compile(r"\bformat(-volume|-partition)?\b", re.I), "disk formatting"),
+    (re.compile(r"remove-item[^|;&\n]*['\"]?[a-z]:\\(?:\*|['\"]?\s*$)", re.I), "deleting a drive root"),
+    (re.compile(r"\bdel(?:ete)?\s+['\"]?[a-z]:\\(?:\s|$)", re.I), "deleting a drive root (del)"),
+    (re.compile(r"\brd\b[^|;&\n]*['\"]?[a-z]:\\(?:\s|$)", re.I), "deleting a drive root (rd)"),
 ]
 
 
-# Реестр активных PowerShell-процессов: нужен, чтобы кнопка «Остановить все
-# процессы» могла убить запущенную команду, а не только отменить генерацию.
+# Registry of active PowerShell processes: needed so the "Stop all processes"
+# button can kill a running command, not just cancel generation.
 _PROCS_LOCK = threading.Lock()
 _ACTIVE_PROCS: set = set()
 
@@ -348,14 +349,14 @@ def _powershell(command: str, timeout: int = COMMAND_TIMEOUT) -> str:
         with _PROCS_LOCK:
             _ACTIVE_PROCS.discard(proc)
     out = (out or "") + (("\n" + err) if err else "")
-    return _clip(out.strip() or "(пусто)")
+    return _clip(out.strip() or "(empty)")
 
 
 def stop_all_processes() -> int:
-    """Убивает все запущенные команды PowerShell. Возвращает число остановленных.
+    """Kill all running PowerShell commands. Returns how many were stopped.
 
-    ВНИМАНИЕ: приложения, открытые через open_app (_run_detached), не трогаем —
-    они живут самостоятельно и не являются «процессом бота».
+    NOTE: apps opened via open_app (_run_detached) are not touched - they
+    live on their own and are not a "bot process".
     """
     with _PROCS_LOCK:
         procs = list(_ACTIVE_PROCS)
@@ -373,26 +374,26 @@ def stop_all_processes() -> int:
 def tool_run_command(command: str) -> str:
     command = str(command).strip()
     if not command:
-        raise ValueError("пустая команда")
+        raise ValueError("empty command")
     if len(command) > 4000:
-        raise ValueError("команда слишком длинная")
+        raise ValueError("command is too long")
     for pattern, why in _DANGEROUS_PATTERNS:
         if pattern.search(command):
-            raise ValueError(f"заблокировано: {why}. Убери это из команды.")
+            raise ValueError(f"blocked: {why}. Remove this from the command.")
     return _powershell(command)
 
 
 def tool_system_info(**_: object) -> str:
     total, used, free = shutil.disk_usage(HOME)
     return (
-        f"ОС: {platform.system()} {platform.release()}; "
-        f"CPU ядер: {os.cpu_count()}; "
-        f"диск C: свободно {free // (1024**3)} ГБ из {total // (1024**3)} ГБ; "
-        f"пользователь: {HOME.name}"
+        f"OS: {platform.system()} {platform.release()}; "
+        f"CPU cores: {os.cpu_count()}; "
+        f"drive C: {free // (1024**3)} GB free out of {total // (1024**3)} GB; "
+        f"user: {HOME.name}"
     )
 
 
-# ---------------------------------------------------------------- реестр
+# ---------------------------------------------------------------- registry
 
 TOOLS = {
     "open_app": {"fn": tool_open_app, "str_args": ("name",)},
@@ -410,10 +411,10 @@ TOOLS = {
 
 
 def run_tool(name: str, args: dict) -> str:
-    """Выполняет инструмент по имени. Никогда не бросает — ошибка возвращается строкой."""
+    """Run a tool by name. Never raises - errors are returned as a string."""
     entry = TOOLS.get(str(name))
     if entry is None:
-        return f"ОШИБКА: неизвестный инструмент «{name}»"
+        return f"ERROR: unknown tool '{name}'"
     if not isinstance(args, dict):
         args = {}
     kwargs = {}
@@ -426,11 +427,11 @@ def run_tool(name: str, args: dict) -> str:
     try:
         result = entry["fn"](**kwargs)
     except ValueError as e:
-        return f"ОШИБКА: {e}"
+        return f"ERROR: {e}"
     except subprocess.TimeoutExpired:
-        return f"ОШИБКА: команда не завершилась за {COMMAND_TIMEOUT} секунд"
-    except Exception as e:  # noqa: BLE001 — модель должна увидеть текст ошибки
-        return f"ОШИБКА: {type(e).__name__}: {e}"
+        return f"ERROR: command did not finish within {COMMAND_TIMEOUT} seconds"
+    except Exception as e:  # noqa: BLE001 — the model must see the error text
+        return f"ERROR: {type(e).__name__}: {e}"
     if not isinstance(result, str):
         result = str(result)
     return _clip(result)
@@ -438,36 +439,37 @@ def run_tool(name: str, args: dict) -> str:
 
 TOOL_PROMPT = """
 
-## Управление компьютером
+## Computer control
 
-Ты можешь выполнять действия на компьютере пользователя. Чтобы вызвать
-инструмент, добавь в ответ ОТДЕЛЬНОЙ строкой:
+You can perform actions on the user's computer. To call a tool, add a line
+on its own like this:
 
-<tool>{"tool": "ИМЯ_ИНСТРУМЕНТА", "args": {...}}</tool>
+<tool>{"tool": "TOOL_NAME", "args": {...}}</tool>
 
-Правила:
-- ровно такой формат: тег <tool>, внутри JSON, потом </tool>;
-- можно несколько тегов <tool> в одном ответе (максимум 5 за раз);
-- после выполнения ты получишь результаты в следующем сообщении и сможешь
-  продолжить: проверить, сделать ещё что-то или дать финальный ответ;
-- не вызывай инструменты, если пользователь просто болтает;
-- не выдумывай инструменты вне списка;
-- скриншот видит только пользователь (ты — текстовая модель).
+Rules:
+- exactly this format: the <tool> tag, JSON inside, then </tool>;
+- you can include several <tool> tags in one reply (up to 5 at a time);
+- after execution you will receive the results in the next message and can
+  continue: verify, do something else, or give the final answer;
+- do not call tools when the user is just chatting;
+- do not invent tools outside the list;
+- only the user sees the screenshot (you are a text model).
 
-Инструменты:
-- open_app {"name": "название"} — открыть приложение (блокнот, калькулятор,
-  браузер, телеграм, word, excel, powerpoint, cmd, проводник, discord, steam,
-  spotify, vscode, диспетчер задач, параметры...)
-- close_app {"name": "название"} — закрыть приложение
-- open_url {"url": "https://..."} — открыть сайт в браузере
-- screenshot {} — сделать скриншот экрана
-- list_files {"path": "."} — показать содержимое папки (по умолчанию домашняя)
-- read_file {"path": "путь"} — прочитать текстовый файл
-- write_file {"path": "путь", "content": "текст"} — создать/записать файл
-- create_document {"kind": "docx|pptx|xlsx", "filename": "имя", "title": "...",
-  "items": ["пункт1", "пункт2"]} — создать документ, презентацию или таблицу
-- download_file {"url": "https://...", "filename": "имя"} — скачать файл в Загрузки
-- run_command {"command": "команда"} — выполнить команду PowerShell
-  (нельзя: форматировать диск, удалять корень диска)
-- system_info {} — сведения о системе
+Tools:
+- open_app {"name": "name"} - open an app (notepad, calculator, browser,
+  telegram, word, excel, powerpoint, cmd, explorer, discord, steam,
+  spotify, vscode, task manager, settings...)
+- close_app {"name": "name"} - close an app
+- open_url {"url": "https://..."} - open a website in the browser
+- screenshot {} - take a screenshot of the screen
+- list_files {"path": "."} - show folder contents (home folder by default)
+- read_file {"path": "path"} - read a text file
+- write_file {"path": "path", "content": "text"} - create/write a file
+- create_document {"kind": "docx|pptx|xlsx", "filename": "name", "title": "...",
+  "items": ["item1", "item2"]} - create a document, presentation or spreadsheet
+- download_file {"url": "https://...", "filename": "name"} - download a file
+  into the Downloads folder
+- run_command {"command": "command"} - run a PowerShell command
+  (cannot: format a disk, delete a drive root)
+- system_info {} - system information
 """.strip()

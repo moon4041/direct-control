@@ -79,7 +79,7 @@ async def ensure_model(base_url: str, preferred: str) -> str:
         try:
             models = await list_models(base_url)
             if not models:
-                raise RuntimeError("LM Studio не вернул ни одной chat-модели")
+                raise RuntimeError("LM Studio returned no chat models")
             if preferred and preferred in models:
                 return preferred
             return models[0]
@@ -89,7 +89,7 @@ async def ensure_model(base_url: str, preferred: str) -> str:
                 raise
             await _try_start_lms_server()
             await asyncio.sleep(3)
-    raise RuntimeError("LM Studio недоступен")  # недостижимо, но пусть будет
+    raise RuntimeError("LM Studio unavailable")  # недостижимо, но пусть будет
 
 
 async def _unload_all_models() -> None:
@@ -108,7 +108,11 @@ async def _unload_all_models() -> None:
         log.exception("Не удалось выгрузить модели из LM Studio")
 
 
-_MEM_MARKERS = ("insufficient system resources", "Failed to load model", "не хватает памяти")
+_MEM_MARKERS = (
+    "insufficient system resources",
+    "Failed to load model",
+    "не хватает памяти",
+)
 
 
 async def stream_chat(
@@ -116,6 +120,8 @@ async def stream_chat(
     model: str,
     messages: List[dict],
     usage_out: Optional[dict] = None,
+    temperature: float = 0.7,
+    max_tokens: int = 0,
 ) -> AsyncIterator[str]:
     """Стримит ответ модели кусками.
 
@@ -123,14 +129,18 @@ async def stream_chat(
     выгружает другие загруженные модели и делает одну повторную попытку.
     """
     try:
-        async for piece in _stream_once(base_url, model, messages, usage_out):
+        async for piece in _stream_once(
+            base_url, model, messages, usage_out, temperature, max_tokens
+        ):
             yield piece
     except RuntimeError as exc:
         text = str(exc)
         if any(m in text for m in _MEM_MARKERS):
             log.warning("Модель %s не влезла в память — выгружаю остальные и пробую ещё раз", model)
             await _unload_all_models()
-            async for piece in _stream_once(base_url, model, messages, usage_out):
+            async for piece in _stream_once(
+                base_url, model, messages, usage_out, temperature, max_tokens
+            ):
                 yield piece
         else:
             raise
@@ -141,6 +151,8 @@ async def _stream_once(
     model: str,
     messages: List[dict],
     usage_out: Optional[dict] = None,
+    temperature: float = 0.7,
+    max_tokens: int = 0,
 ) -> AsyncIterator[str]:
     """Одна попытка стрима: SSE от LM Studio -> строки текста.
 
@@ -152,9 +164,11 @@ async def _stream_once(
         "model": model,
         "messages": messages,
         "stream": True,
-        "temperature": 0.7,
+        "temperature": temperature,
         "stream_options": {"include_usage": True},
     }
+    if max_tokens and max_tokens > 0:
+        payload["max_tokens"] = max_tokens
     async with client.stream(
         "POST", "/chat/completions", json=payload
     ) as resp:
@@ -163,9 +177,9 @@ async def _stream_once(
             text = body.decode("utf-8", "replace")
             if "insufficient system resources" in text or "Failed to load model" in text:
                 raise RuntimeError(
-                    f"LM Studio не смог загрузить модель «{model}»: не хватает памяти"
+                    f"LM Studio could not load model '{model}': insufficient system memory"
                 )
-            raise RuntimeError(f"LM Studio вернул {resp.status_code}: {text[:300]}")
+            raise RuntimeError(f"LM Studio returned {resp.status_code}: {text[:300]}")
         async for line in resp.aiter_lines():
             if not line or not line.startswith("data: "):
                 continue

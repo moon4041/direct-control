@@ -1,28 +1,28 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0d13">
-  <title>Мой ИИ-чат</title>
-  <link rel="stylesheet" href="/static/style.css?v=11">
+  <title>My AI Chat</title>
+  <link rel="stylesheet" href="/static/style.css?v=12">
 </head>
 <body>
   <div class="app">
     <!-- Сайдбар: список чатов + выбор модели -->
-    <aside id="sidebar" class="sidebar" aria-label="Чаты">
+    <aside id="sidebar" class="sidebar" aria-label="Chats">
       <div class="sidebar-head">
         <button id="new-chat-btn" class="new-chat-btn" type="button">
-          <span class="new-chat-plus">✚</span> Новый чат
+          <span class="new-chat-plus">✚</span> <span data-i18n="new_chat">New chat</span>
         </button>
       </div>
-      <nav id="chat-list" class="chat-list" aria-label="История чатов"></nav>
+      <nav id="chat-list" class="chat-list" aria-label="Chat history"></nav>
       <div class="sidebar-foot">
-        <button id="account-btn" class="account-btn" type="button" title="Аккаунт">
-          🔑 Войти / аккаунт
+        <button id="account-btn" class="account-btn" type="button" data-i18n-title="account_title" title="Account">
+          <span data-i18n="sign_in">🔑 Sign in / account</span>
         </button>
-        <label class="model-label" for="model-select">Модель</label>
-        <select id="model-select" class="model-select" title="Выбрать модель"></select>
+        <label class="model-label" for="model-select" data-i18n="model">Model</label>
+        <select id="model-select" class="model-select" title="Model"></select>
       </div>
     </aside>
     <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
@@ -30,29 +30,30 @@
     <!-- Основная колонка чата -->
     <div class="main">
       <header>
-        <button id="menu-btn" class="icon-btn" title="История чатов" type="button">☰</button>
-        <span class="header-title">🤖 Мой ИИ-чат</span>
-        <span id="gear" class="gear hidden" title="ИИ работает">⚙️</span>
+        <button id="menu-btn" class="icon-btn" data-i18n-title="chat_history" title="Chat history" type="button">☰</button>
+        <span class="header-title" data-i18n="app_title">🤖 My AI Chat</span>
+        <span id="gear" class="gear hidden" data-i18n-title="gear_title" title="AI is working">⚙️</span>
         <span class="header-spacer"></span>
-        <button id="stats-btn" class="icon-btn" title="Статистика" type="button">📊</button>
-        <button id="stop-btn" class="icon-btn" title="Остановить все процессы" type="button">⏹</button>
-        <button id="export-btn" class="icon-btn" title="Скачать чат (файл .md)" type="button">📥</button>
+        <button id="settings-btn" class="icon-btn" data-i18n-title="settings" title="Settings" type="button">🎛️</button>
+        <button id="stats-btn" class="icon-btn" data-i18n-title="statistics" title="Statistics" type="button">📊</button>
+        <button id="stop-btn" class="icon-btn" data-i18n-title="stop_all" title="Stop all processes" type="button">⏹</button>
+        <button id="export-btn" class="icon-btn" data-i18n-title="download_chat" title="Download chat (.md)" type="button">📥</button>
       </header>
 
       <div class="chat-area">
         <main id="messages" aria-live="polite"></main>
         <div id="welcome" class="welcome hidden">
           <div class="welcome-emoji">🤖</div>
-          <div class="welcome-title">Привет! Это твой локальный ИИ</div>
-          <div class="welcome-sub">Напиши сообщение — модель ответит прямо с твоего компьютера.<br>Выбери модель внизу слева и веди несколько чатов подряд.</div>
+          <div class="welcome-title" data-i18n="welcome_title">👋 Hi! I'm your local AI</div>
+          <div class="welcome-sub" data-i18n="welcome_sub">I run on your own computer and can also control it. Try: «what's on my screen now?», «open Notepad», «take a screenshot».</div>
         </div>
       </div>
 
       <footer>
         <form id="chat-form">
-          <textarea id="message-input" rows="1" placeholder="Напиши сообщение…"
+          <textarea id="message-input" rows="1" data-i18n-placeholder="message_placeholder" placeholder="Write a message…"
                     maxlength="8000"></textarea>
-          <button id="send-btn" type="submit" title="Отправить">➤</button>
+          <button id="send-btn" type="submit" data-i18n-title="send" title="Send">➤</button>
         </form>
       </footer>
     </div>
@@ -60,10 +61,10 @@
 
   <!-- Модальное окно статистики -->
   <div id="stats-modal" class="modal-backdrop hidden">
-    <div class="modal" role="dialog" aria-modal="true" aria-label="Статистика">
+    <div class="modal" role="dialog" aria-modal="true" data-i18n-aria="stats_title" aria-label="Site statistics">
       <div class="modal-head">
-        <span>📊 Статистика сайта</span>
-        <button id="stats-close" class="icon-btn" title="Закрыть" type="button">✕</button>
+        <span data-i18n="stats_title">📊 Site statistics</span>
+        <button id="stats-close" class="icon-btn" data-i18n-title="close" title="Close" type="button">✕</button>
       </div>
       <div id="stats-body" class="modal-body"></div>
     </div>
@@ -71,31 +72,73 @@
 
   <!-- Модальное окно аккаунта -->
   <div id="account-modal" class="modal-backdrop hidden">
-    <div class="modal" role="dialog" aria-modal="true" aria-label="Аккаунт">
+    <div class="modal" role="dialog" aria-modal="true" data-i18n-aria="account_title" aria-label="Account">
       <div class="modal-head">
-        <span>🔑 Аккаунт</span>
-        <button id="acc-close" class="icon-btn" title="Закрыть" type="button">✕</button>
+        <span data-i18n="account_title">🔑 Account</span>
+        <button id="acc-close" class="icon-btn" data-i18n-title="close" title="Close" type="button">✕</button>
       </div>
       <div class="modal-body">
         <form id="acc-form" autocomplete="off">
-          <label class="acc-label" for="acc-name">Имя пользователя</label>
+          <label class="acc-label" for="acc-name" data-i18n="username_label">Name</label>
           <input id="acc-name" class="acc-input" type="text" maxlength="32"
-                 placeholder="Например: owner" autocomplete="username">
-          <label class="acc-label" for="acc-pass">Пароль</label>
+                 data-i18n-placeholder="username_ph" placeholder="e.g. moon" autocomplete="username">
+          <label class="acc-label" for="acc-pass" data-i18n="password_label">Password</label>
           <input id="acc-pass" class="acc-input" type="password" maxlength="128"
-                 placeholder="Минимум 4 символа" autocomplete="current-password">
+                 data-i18n-placeholder="password_ph" placeholder="at least 4 characters" autocomplete="current-password">
           <div id="acc-error" class="acc-error hidden"></div>
           <div class="acc-btn-row">
-            <button id="acc-login" class="acc-btn" type="button">Войти</button>
-            <button id="acc-register" class="acc-btn acc-btn-alt" type="button">Создать аккаунт</button>
+            <button id="acc-login" class="acc-btn" type="button" data-i18n="login">Sign in</button>
+            <button id="acc-register" class="acc-btn acc-btn-alt" type="button" data-i18n="register">Create account</button>
           </div>
-          <p class="acc-hint">Войди с любого устройства — все чаты и память ИИ будут с тобой.</p>
+          <p class="acc-hint" data-i18n="acc_hint">An account saves your chats and settings — sign in from any device and everything stays with you.</p>
         </form>
-        <button id="acc-logout" class="acc-btn acc-btn-alt hidden" type="button">Выйти из аккаунта</button>
+        <button id="acc-logout" class="acc-btn acc-btn-alt hidden" type="button" data-i18n="logout">Sign out</button>
       </div>
     </div>
   </div>
 
-  <script src="/static/app.js?v=11"></script>
+  <!-- Модальное окно настроек -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true" data-i18n-aria="settings_title" aria-label="Settings">
+      <div class="modal-head">
+        <span data-i18n="settings_title">🎛️ Settings</span>
+        <button id="settings-close" class="icon-btn" data-i18n-title="close" title="Close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="set-form" autocomplete="off">
+          <label class="acc-label" for="set-uilang" data-i18n="ui_lang_label">Interface language</label>
+          <select id="set-uilang" class="acc-input">
+            <option value="en">English</option>
+            <option value="ru">Русский</option>
+          </select>
+
+          <label class="acc-label" for="set-lang" data-i18n="ai_lang_label">AI response language</label>
+          <select id="set-lang" class="acc-input">
+            <option value="en">English</option>
+            <option value="ru">Русский</option>
+          </select>
+
+          <label class="acc-label" for="set-temp" data-i18n="temp_label">Temperature (0–2, higher = more creative)</label>
+          <input id="set-temp" class="acc-input" type="number" min="0" max="2" step="0.1" value="0.7">
+
+          <label class="acc-label" for="set-maxtok" data-i18n="maxtok_label">Max tokens per answer (0 = unlimited)</label>
+          <input id="set-maxtok" class="acc-input" type="number" min="0" max="32768" step="64" value="0">
+
+          <label class="acc-label" for="set-sysprompt" data-i18n="sysprompt_label">System prompt (overrides the default)</label>
+          <textarea id="set-sysprompt" class="acc-input set-textarea" rows="4" maxlength="4000"
+                    data-i18n-placeholder="sysprompt_ph" placeholder="e.g. You are a helpful assistant. Reply briefly."></textarea>
+
+          <div id="set-status" class="acc-error hidden"></div>
+          <div class="acc-btn-row">
+            <button id="set-reset" class="acc-btn acc-btn-alt" type="button" data-i18n="reset_defaults">Reset to defaults</button>
+            <button id="set-save" class="acc-btn" type="submit" data-i18n="save">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/i18n.js?v=12"></script>
+  <script src="/static/app.js?v=12"></script>
 </body>
 </html>

@@ -70,16 +70,16 @@ CONFIG = load_config()
 LMS_BASE_URL = str(CONFIG.get("lms_base_url", "http://127.0.0.1:1235/v1"))
 PREFERRED_MODEL = str(CONFIG.get("model_name", ""))
 BASE_SYSTEM_PROMPT = str(
-    CONFIG.get("system_prompt", "Ты — личный ИИ-ассистент. Отвечай кратко и по делу.")
+    CONFIG.get("system_prompt", "You are a personal AI assistant. Reply briefly and to the point.")
 )
 
 # Описание инструмента сохранения личных данных в профиль пользователя.
 PROFILE_TOOL_PROMPT = (
-    "Если пользователь делится личными данными о себе (имя, возраст, город, "
-    "страна, интересы и т.п.), сохраняй их инструментом save_user_info, "
-    "по одному на каждый факт, в формате:\n"
-    '<tool>\n{"tool": "save_user_info", "args": {"key": "имя", "value": "значение"}}\n</tool>\n'
-    "Сохранённые данные автоматически подставляются в начало каждого диалога."
+    "If the user shares personal facts about themselves (name, age, city, "
+    "country, interests, etc.), save them with the save_user_info tool, "
+    "one fact per call, in this format:\n"
+    '<tool>\n{"tool": "save_user_info", "args": {"key": "name", "value": "value"}}\n</tool>\n'
+    "Saved facts are automatically prepended to every conversation."
 )
 
 # Агентский цикл: сколько раз модель может вызывать инструменты за один ответ
@@ -189,7 +189,7 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 async def generic_error_handler(request: Request, exc: Exception) -> JSONResponse:
     """Любая необработанная ошибка -> общий ответ без деталей. Трейс — в лог."""
     log.exception("Unhandled error on %s %s", request.method, request.url.path)
-    return JSONResponse({"detail": "Внутренняя ошибка сервера"}, status_code=500)
+    return JSONResponse({"detail": "Internal server error"}, status_code=500)
 
 
 # ---------- модели входа ----------
@@ -208,6 +208,40 @@ class ChatRequest(BaseModel):
     device_id: str = ""
     chat_id: str = ""
     model: str = ""
+    temperature: float = 0.7
+    max_tokens: int = 0
+    system_prompt: str = ""
+    lang: str = ""
+
+    @field_validator("temperature")
+    @classmethod
+    def check_temperature(cls, v: float) -> float:
+        if not 0.0 <= v <= 2.0:
+            raise ValueError("temperature out of range")
+        return v
+
+    @field_validator("max_tokens")
+    @classmethod
+    def check_max_tokens(cls, v: int) -> int:
+        if v < 0 or v > 32768:
+            raise ValueError("max_tokens out of range")
+        return v
+
+    @field_validator("system_prompt")
+    @classmethod
+    def check_system_prompt(cls, v: str) -> str:
+        v = v or ""
+        if len(v) > 4000:
+            raise ValueError("system prompt too long")
+        return v
+
+    @field_validator("lang")
+    @classmethod
+    def check_lang(cls, v: str) -> str:
+        v = (v or "").strip().lower()
+        if v not in ("", "en", "ru"):
+            raise ValueError("invalid lang")
+        return v
 
     @field_validator("message")
     @classmethod
@@ -290,7 +324,7 @@ async def api_account_register(req: AccountRequest):
     migrate_from = _clean_device_id(req.migrate_from)
     uid = await asyncio.to_thread(db.register_account, req.name, req.password)
     if uid is None:
-        raise HTTPException(status_code=409, detail="Аккаунт с таким именем уже есть")
+        raise HTTPException(status_code=409, detail="Account with this name already exists")
     if migrate_from and migrate_from != uid:
         await asyncio.to_thread(db.migrate_uid, migrate_from, uid)
     return {"ok": True, "device_id": uid}
@@ -302,7 +336,7 @@ async def api_account_login(req: AccountRequest):
     migrate_from = _clean_device_id(req.migrate_from)
     uid = await asyncio.to_thread(db.login_account, req.name, req.password)
     if uid is None:
-        raise HTTPException(status_code=401, detail="Неверное имя или пароль")
+        raise HTTPException(status_code=401, detail="Invalid name or password")
     if migrate_from and migrate_from != uid:
         await asyncio.to_thread(db.migrate_uid, migrate_from, uid)
     return {"ok": True, "device_id": uid}
@@ -345,9 +379,9 @@ async def api_chat_messages(chat_id: str, device_id: str = Query("")):
     uid = _clean_device_id(device_id) or "user"
     cid = _clean_device_id(chat_id)
     if not cid:
-        return JSONResponse({"detail": "Неверный id чата"}, status_code=400)
+        return JSONResponse({"detail": "Invalid chat id"}, status_code=400)
     if not await asyncio.to_thread(db.chat_belongs, uid, cid):
-        return JSONResponse({"detail": "Чат не найден"}, status_code=404)
+        return JSONResponse({"detail": "Chat not found"}, status_code=404)
     return {"messages": await asyncio.to_thread(db.get_chat_messages, cid)}
 
 
@@ -357,7 +391,7 @@ async def api_chat_delete(chat_id: str, device_id: str = Query("")):
     uid = _clean_device_id(device_id) or "user"
     cid = _clean_device_id(chat_id)
     if not cid:
-        return JSONResponse({"detail": "Неверный id чата"}, status_code=400)
+        return JSONResponse({"detail": "Invalid chat id"}, status_code=400)
     ok = await asyncio.to_thread(db.delete_chat, uid, cid)
     chats.clear(cid)
     return {"ok": ok}
@@ -386,7 +420,7 @@ async def api_stop():
             "ok": True,
             "stopped_generation": False,
             "killed_commands": 0,
-            "message": "Сейчас ничего не выполняется",
+            "message": "Nothing is running right now",
         }
     return {
         "ok": True,
@@ -463,13 +497,21 @@ async def api_chat(req: ChatRequest, request: Request):
     )
 
     # Системный промпт собирается заново: база + инструменты
-    sys_parts = [BASE_SYSTEM_PROMPT]
+    custom_prompt = req.system_prompt.strip()
+    sys_parts = [custom_prompt if custom_prompt else BASE_SYSTEM_PROMPT]
     profile = await asyncio.to_thread(db.get_profile, uid)
     if profile:
         facts = "\n".join(f"- {k}: {v}" for k, v in profile.items())
-        sys_parts.append("Известные факты о пользователе:\n" + facts)
+        sys_parts.append("Known facts about the user:\n" + facts)
     sys_parts.append(PROFILE_TOOL_PROMPT)
     sys_parts.append(computer.TOOL_PROMPT)
+    if req.lang == "ru":
+        sys_parts.append("Always answer in Russian, whatever language the question is in.")
+    else:
+        sys_parts.append(
+            "Always answer in English, whatever language the question is in, "
+            "unless the user explicitly asks for another language."
+        )
 
     # В модель уйдёт системный промпт + история, но без «хвостов» от ошибок
     messages = [{"role": "system", "content": "\n\n".join(sys_parts)}] + history[-chats.MAX_MESSAGES:]
@@ -484,8 +526,8 @@ async def api_chat(req: ChatRequest, request: Request):
             model = await ensure_model(LMS_BASE_URL, req.model or PREFERRED_MODEL)
         except Exception:
             emit("error", {"detail": (
-                "Локальный сервер LM Studio недоступен. "
-                "Открой LM Studio (Developer -> Start Server) или перезапусти сайт."
+                "The local LM Studio server is unavailable. "
+                "Open LM Studio (Developer -> Start Server) or restart the site."
             )})
             return
 
@@ -504,7 +546,8 @@ async def api_chat(req: ChatRequest, request: Request):
             round_usage: dict = {}
             try:
                 async for piece in stream_chat(
-                    LMS_BASE_URL, model, model_messages, usage_out=round_usage
+                    LMS_BASE_URL, model, model_messages, usage_out=round_usage,
+                    temperature=req.temperature, max_tokens=req.max_tokens,
                 ):
                     answer_parts.append(piece)
                     visible = filt.feed(piece)
@@ -517,13 +560,17 @@ async def api_chat(req: ChatRequest, request: Request):
                 log.exception("Ошибка стрима от LM Studio")
                 stream_failed = True
                 detail = str(exc)
-                if "не хватает памяти" in detail or "insufficient system resources" in detail:
+                if (
+                    "не хватает памяти" in detail
+                    or "insufficient system resources" in detail
+                    or "insufficient system memory" in detail
+                ):
                     detail = (
-                        "LM Studio не смог загрузить модель — не хватает памяти. "
-                        "Выбери модель поменьше или выгрузи лишние в LM Studio."
+                        "LM Studio could not load the model - not enough memory. "
+                        "Pick a smaller model or unload some models in LM Studio."
                     )
                 else:
-                    detail = "Модель прервала ответ. Попробуй ещё раз."
+                    detail = "The model interrupted the response. Please try again."
                 emit("error", {"detail": detail})
 
             raw_answer = "".join(answer_parts).strip()
@@ -562,12 +609,12 @@ async def api_chat(req: ChatRequest, request: Request):
                         str(args.get("key", "")).strip(),
                         str(args.get("value", "")).strip(),
                     )
-                    result = "ok: данные сохранены" if ok else "ОШИБКА: пустой key или value"
+                    result = "ok: data saved" if ok else "ERROR: empty key or value"
                 else:
                     result = await asyncio.to_thread(computer.run_tool, name, args)
                 payload = {"tool": name, "result": result[:1500]}
-                if result.startswith("ok: скриншот") and "/static/" in result:
-                    payload["image"] = result.split("Для пользователя: ")[-1].split(" ")[0]
+                if result.startswith("ok: screenshot") and "/static/" in result:
+                    payload["image"] = result.split("For the user: ")[-1].split(" ")[0]
                 emit("tool_result", payload)
                 results.append(f"[{name}] {result}")
 
@@ -575,8 +622,8 @@ async def api_chat(req: ChatRequest, request: Request):
             model_messages = model_messages + [
                 {"role": "assistant", "content": raw_answer},
                 {"role": "user", "content": (
-                    "Результаты выполнения инструментов:\n" + "\n".join(results) +
-                    "\n\nПродолжи ответ (или выполни следующие действия)."
+                    "Tool results:\n" + "\n".join(results) +
+                    "\n\nContinue your answer (or perform the next actions)."
                 )},
             ]
 
@@ -645,7 +692,7 @@ async def api_chat_stream(
     """
     job = current_job
     if job is None:
-        return JSONResponse({"detail": "Нет активного запроса"}, status_code=404)
+        return JSONResponse({"detail": "No active request"}, status_code=404)
     return StreamingResponse(
         drain(job, from_idx),
         media_type="text/event-stream",
