@@ -38,8 +38,8 @@ Mobile:
 ## Installation
 
 ```powershell
-git clone https://github.com/<you>/ai-chat.git
-cd ai-chat
+git clone https://github.com/moon4041/direct-control.git
+cd direct-control
 pip install -r requirements.txt
 copy config.example.json config.json
 ```
