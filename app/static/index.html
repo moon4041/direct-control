@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d13">
+  <title>Мой ИИ-чат</title>
+  <link rel="stylesheet" href="/static/style.css?v=11">
+</head>
+<body>
+  <div class="app">
+    <!-- Сайдбар: список чатов + выбор модели -->
+    <aside id="sidebar" class="sidebar" aria-label="Чаты">
+      <div class="sidebar-head">
+        <button id="new-chat-btn" class="new-chat-btn" type="button">
+          <span class="new-chat-plus">✚</span> Новый чат
+        </button>
+      </div>
+      <nav id="chat-list" class="chat-list" aria-label="История чатов"></nav>
+      <div class="sidebar-foot">
+        <button id="account-btn" class="account-btn" type="button" title="Аккаунт">
+          🔑 Войти / аккаунт
+        </button>
+        <label class="model-label" for="model-select">Модель</label>
+        <select id="model-select" class="model-select" title="Выбрать модель"></select>
+      </div>
+    </aside>
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Основная колонка чата -->
+    <div class="main">
+      <header>
+        <button id="menu-btn" class="icon-btn" title="История чатов" type="button">☰</button>
+        <span class="header-title">🤖 Мой ИИ-чат</span>
+        <span id="gear" class="gear hidden" title="ИИ работает">⚙️</span>
+        <span class="header-spacer"></span>
+        <button id="stats-btn" class="icon-btn" title="Статистика" type="button">📊</button>
+        <button id="stop-btn" class="icon-btn" title="Остановить все процессы" type="button">⏹</button>
+        <button id="export-btn" class="icon-btn" title="Скачать чат (файл .md)" type="button">📥</button>
+      </header>
+
+      <div class="chat-area">
+        <main id="messages" aria-live="polite"></main>
+        <div id="welcome" class="welcome hidden">
+          <div class="welcome-emoji">🤖</div>
+          <div class="welcome-title">Привет! Это твой локальный ИИ</div>
+          <div class="welcome-sub">Напиши сообщение — модель ответит прямо с твоего компьютера.<br>Выбери модель внизу слева и веди несколько чатов подряд.</div>
+        </div>
+      </div>
+
+      <footer>
+        <form id="chat-form">
+          <textarea id="message-input" rows="1" placeholder="Напиши сообщение…"
+                    maxlength="8000"></textarea>
+          <button id="send-btn" type="submit" title="Отправить">➤</button>
+        </form>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Модальное окно статистики -->
+  <div id="stats-modal" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Статистика">
+      <div class="modal-head">
+        <span>📊 Статистика сайта</span>
+        <button id="stats-close" class="icon-btn" title="Закрыть" type="button">✕</button>
+      </div>
+      <div id="stats-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Модальное окно аккаунта -->
+  <div id="account-modal" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Аккаунт">
+      <div class="modal-head">
+        <span>🔑 Аккаунт</span>
+        <button id="acc-close" class="icon-btn" title="Закрыть" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="acc-form" autocomplete="off">
+          <label class="acc-label" for="acc-name">Имя пользователя</label>
+          <input id="acc-name" class="acc-input" type="text" maxlength="32"
+                 placeholder="Например: owner" autocomplete="username">
+          <label class="acc-label" for="acc-pass">Пароль</label>
+          <input id="acc-pass" class="acc-input" type="password" maxlength="128"
+                 placeholder="Минимум 4 символа" autocomplete="current-password">
+          <div id="acc-error" class="acc-error hidden"></div>
+          <div class="acc-btn-row">
+            <button id="acc-login" class="acc-btn" type="button">Войти</button>
+            <button id="acc-register" class="acc-btn acc-btn-alt" type="button">Создать аккаунт</button>
+          </div>
+          <p class="acc-hint">Войди с любого устройства — все чаты и память ИИ будут с тобой.</p>
+        </form>
+        <button id="acc-logout" class="acc-btn acc-btn-alt hidden" type="button">Выйти из аккаунта</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=11"></script>
+</body>
+</html>

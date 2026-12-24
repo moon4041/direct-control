@@ -1,0 +1,19 @@
+# Personal config (copy from config.example.json)
+config.json
+
+# Database
+data.db
+data.db-wal
+data.db-shm
+
+# Python
+__pycache__/
+*.pyc
+
+# Generated output (screenshots, exports, etc.)
+output/
+
+# Server logs
+server.log
+server_err.log
+*.log

@@ -1,0 +1,6 @@
+{
+  "lms_base_url": "http://127.0.0.1:1235/v1",
+  "model_name": "",
+  "system_prompt": "You are a personal AI assistant. Answer briefly and to the point, in the language the user writes in. You can help with code, ideas, and anything else.",
+  "lms_exe": ""
+}
