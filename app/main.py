@@ -85,6 +85,10 @@ PROFILE_TOOL_PROMPT = (
 # Агентский цикл: сколько раз модель может вызывать инструменты за один ответ
 MAX_TOOL_ROUNDS = 4
 MAX_TOOLS_PER_ROUND = 5
+# Автопродолжение: если ответ обрезался по лимиту токенов (finish_reason
+# == "length"), сервер сам продолжает генерацию — писать «продолжить» вручную
+# не нужно
+MAX_AUTO_CONTINUATIONS = 6
 
 MAX_MESSAGE_CHARS = 8000
 
@@ -539,15 +543,21 @@ async def api_chat(req: ChatRequest, request: Request):
         model_messages = list(messages)
         raw_answer = ""
         stop_state["t0"] = t_start
-        for round_no in range(MAX_TOOL_ROUNDS + 1):
+        round_no = 0
+        continues = 0
+        total_rounds = 0
+        while total_rounds < MAX_TOOL_ROUNDS + 1 + MAX_AUTO_CONTINUATIONS:
+            total_rounds += 1
             filt = _ToolStreamFilter()
             answer_parts: list[str] = []
             stream_failed = False
             round_usage: dict = {}
+            finish_info: dict = {}
             try:
                 async for piece in stream_chat(
                     LMS_BASE_URL, model, model_messages, usage_out=round_usage,
                     temperature=req.temperature, max_tokens=req.max_tokens,
+                    finish_out=finish_info,
                 ):
                     answer_parts.append(piece)
                     visible = filt.feed(piece)
@@ -593,8 +603,27 @@ async def api_chat(req: ChatRequest, request: Request):
                 return
 
             blocks = filt.blocks()
-            if not blocks or round_no >= MAX_TOOL_ROUNDS:
-                break  # инструментов нет — ответ финальный; лимит раундов достигнут
+            if blocks and round_no < MAX_TOOL_ROUNDS:
+                round_no += 1
+            elif (
+                finish_info.get("reason") == "length"
+                and continues < MAX_AUTO_CONTINUATIONS
+                and raw_answer
+            ):
+                # ответ оборвался на лимите токенов — продолжаем без просьбы
+                # пользователя
+                continues += 1
+                model_messages = model_messages + [
+                    {"role": "assistant", "content": raw_answer},
+                    {"role": "user", "content": (
+                        "Your previous response was cut off because it hit the "
+                        "token limit. Continue exactly where you left off — "
+                        "do NOT repeat what you already wrote."
+                    )},
+                ]
+                continue
+            else:
+                break  # инструментов нет — ответ финальный; лимиты достигнуты
 
             # выполняем инструменты по очереди, показывая прогресс в чате
             results: list[str] = []

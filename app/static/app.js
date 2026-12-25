@@ -754,20 +754,31 @@ chatForm.addEventListener("submit", async (e) => {
     if (gotDone) return;
     await recover(gen);
   } finally {
-    if (gen === streamGen) {
-      stopTyping();
-      if (liveTpsEl) { liveTpsEl.remove(); liveTpsEl = null; }
-      addCopyBtn(aiDiv); // под готовым ответом — кнопка «Копировать»
-      busy = false;
-      hide(gearEl);
-      sendBtn.disabled = false;
-      messageInput.focus();
-      // обновляем сайдбар: чат появился в истории, заголовок мог измениться
-      rememberLastChat(streamChatId);
-      loadChats();
-    }
+    settle(gen);
   }
 });
+
+// Возвращает интерфейс в состояние «покой»: снимает индикаторы, разблокирует
+// кнопку отправки. Вызывается и после обычного стрима, и после восстановления
+// соединения (recover) — иначе кнопка остаётся серой навсегда.
+function settle(gen) {
+  if (gen !== streamGen) return; // UI уже обслуживает более новый стрим
+  try {
+    stopTyping();
+    if (liveTpsEl) { liveTpsEl.remove(); liveTpsEl = null; }
+    addCopyBtn(aiDiv); // под готовым ответом — кнопка «Копировать»
+    // обновляем сайдбар: чат появился в истории, заголовок мог измениться
+    rememberLastChat(streamChatId);
+    loadChats();
+  } catch (e) {
+    // сайдбар/копирование не должны влиять на разблокировку ввода
+    console.warn("settle:", e);
+  }
+  busy = false;
+  hide(gearEl);
+  sendBtn.disabled = false;
+  messageInput.focus();
+}
 
 // ---------- утилиты ----------
 
@@ -776,12 +787,14 @@ function hide(el) { el.classList.add("hidden"); }
 
 // Вкладка могла «уснуть» в фоне и потерять соединение. Когда пользователь
 // возвращается — если события давно не приходили, переподключаемся и догоняем.
+// После recover обязательно вызываем settle(), иначе кнопка отправки
+// останется серой (оригинальный submit-обработчик уже отменён по gen).
 document.addEventListener("visibilitychange", () => {
   if (!busy || document.visibilityState !== "visible") return;
   if (Date.now() - lastEventAt < 8000) return; // стрим явно живой
   streamGen++;
   const gen = streamGen;
-  recover(gen);
+  recover(gen).finally(() => settle(gen));
 });
 
 // ---------- настройки ----------

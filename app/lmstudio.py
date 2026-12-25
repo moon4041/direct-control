@@ -122,6 +122,7 @@ async def stream_chat(
     usage_out: Optional[dict] = None,
     temperature: float = 0.7,
     max_tokens: int = 0,
+    finish_out: Optional[dict] = None,
 ) -> AsyncIterator[str]:
     """Стримит ответ модели кусками.
 
@@ -130,7 +131,7 @@ async def stream_chat(
     """
     try:
         async for piece in _stream_once(
-            base_url, model, messages, usage_out, temperature, max_tokens
+            base_url, model, messages, usage_out, temperature, max_tokens, finish_out
         ):
             yield piece
     except RuntimeError as exc:
@@ -139,7 +140,7 @@ async def stream_chat(
             log.warning("Модель %s не влезла в память — выгружаю остальные и пробую ещё раз", model)
             await _unload_all_models()
             async for piece in _stream_once(
-                base_url, model, messages, usage_out, temperature, max_tokens
+                base_url, model, messages, usage_out, temperature, max_tokens, finish_out
             ):
                 yield piece
         else:
@@ -153,6 +154,7 @@ async def _stream_once(
     usage_out: Optional[dict] = None,
     temperature: float = 0.7,
     max_tokens: int = 0,
+    finish_out: Optional[dict] = None,
 ) -> AsyncIterator[str]:
     """Одна попытка стрима: SSE от LM Studio -> строки текста.
 
@@ -199,6 +201,11 @@ async def _stream_once(
             choices = chunk.get("choices") or []
             if not choices:
                 continue
+            # фиксируем причину остановки: "length" = ответ обрезался
+            # по лимиту токенов — вызывающий код может продолжить генерацию
+            fr = choices[0].get("finish_reason")
+            if fr and finish_out is not None:
+                finish_out["reason"] = fr
             delta = choices[0].get("delta") or {}
             piece = delta.get("content")
             if piece:
