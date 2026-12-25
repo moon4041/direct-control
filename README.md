@@ -59,7 +59,7 @@ Open <http://localhost:8010> — no login, no password. Anyone who can reach the
 
 The interface starts in English and the AI replies in English by default. Both can be changed in the settings panel (🎛️ in the header) — including switching the whole UI to Russian.
 
-To make it start automatically at boot, create a shortcut to `python -m uvicorn app.main:app --host 0.0.0.0 --port 8010` in `shell:startup`, or run it as a scheduled task.
+To make the server start automatically when Windows boots, put a shortcut to `scripts\start-server.vbs` into the Startup folder (press `Win+R`, type `shell:startup`, Enter). The script starts the server in a hidden window and writes logs to `server.log` / `server_err.log`. Note: LM Studio must be open for the AI to answer.
 
 ## Configuration (`config.json`)
 
