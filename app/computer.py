@@ -119,7 +119,7 @@ def _run_detached(target: str) -> None:
         subprocess.Popen([target])
     except OSError:
         # not found directly - try via cmd start (honors PATH/registrations)
-        proc = subprocess.Popen(["cmd.exe", "/c", "start", "", "", target])
+        proc = subprocess.Popen(["cmd.exe", "/c", "start", "", target])
         time.sleep(0.5)
         if proc.poll() not in (None, 0):
             raise ValueError(f"failed to launch '{target}'")
@@ -136,6 +136,9 @@ def tool_close_app(name: str) -> str:
     if not key:
         raise ValueError("specify an app name")
     proc_name = APP_ALIASES.get(key, key)
+    if proc_name.startswith("ms-settings:"):
+        # «settings» — это URI, а не процесс; закрываем приложение Settings
+        proc_name = "SystemSettings"
     proc_name = proc_name.removesuffix(".exe")
     if proc_name.lower() in PROTECTED_PROCESSES:
         raise ValueError(f"'{proc_name}' is a system process, leaving it alone")
@@ -318,10 +321,14 @@ def tool_create_document(kind: str, filename: str, title: str = "",
 # ---------------------------------------------------------------- commands
 
 _DANGEROUS_PATTERNS = [
-    (re.compile(r"\bformat(-volume|-partition)?\b", re.I), "disk formatting"),
+    # Блокируем именно команду форматирования диска: "format C:", "format /q d:",
+    # "format.com", "Format-Volume". Слово "format" в других контекстах
+    # (например, Get-Date -Format) больше не блокируется.
+    (re.compile(r"\bformat(?:\.com|\.exe)?\s+(?:[a-z]:|/)", re.I), "disk formatting"),
+    (re.compile(r"\bformat-(?:volume|partition)\b", re.I), "disk formatting"),
     (re.compile(r"remove-item[^|;&\n]*['\"]?[a-z]:\\(?:\*|['\"]?\s*$)", re.I), "deleting a drive root"),
-    (re.compile(r"\bdel(?:ete)?\s+['\"]?[a-z]:\\(?:\s|$)", re.I), "deleting a drive root (del)"),
-    (re.compile(r"\brd\b[^|;&\n]*['\"]?[a-z]:\\(?:\s|$)", re.I), "deleting a drive root (rd)"),
+    (re.compile(r"\bdel(?:ete)?\s+['\"]?[a-z]:\\?(?:\s|$)", re.I), "deleting a drive root (del)"),
+    (re.compile(r"\brd\b[^|;&\n]*['\"]?[a-z]:\\?(?:\s|$)", re.I), "deleting a drive root (rd)"),
 ]
 
 

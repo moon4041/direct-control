@@ -211,7 +211,9 @@ def save_message(
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                uid, role, text[:4000], time.time(), latency_ms, tokens_in,
+                # 8000 — как лимит сообщения в API (MAX_MESSAGE_CHARS),
+                # иначе длинное сообщение терялось бы в истории после перезагрузки
+                uid, role, text[:8000], time.time(), latency_ms, tokens_in,
                 tokens_out, tps, ip, geo, chat_id or None,
             ),
         )
@@ -349,7 +351,7 @@ def stats() -> dict:
         ).fetchall()
         names = dict(
             conn.execute(
-                "SELECT uid, value FROM profiles WHERE key = 'имя'"
+                "SELECT uid, value FROM profiles WHERE key IN ('name', 'имя')"
             ).fetchall()
         )
         n_msgs = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
